@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Non-PII discovery profile for RAZABERRY CONNECT friend search and live overview. Never stores emails, notes, docs, or private goals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "usernameLower": { "type": "string" },
+        "razaberryId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatarInitial": { "type": "string" },
+        "course": { "type": "string" },
+        "streakDays": { "type": "number" },
+        "totalXp": { "type": "number" },
+        "currentActivity": { "type": "string" },
+        "upcomingActivity": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "usernameLower", "razaberryId", "displayName", "avatarInitial", "streakDays", "totalXp", "updatedAt"]
+    },
+    "UserPrivacySettings": {
+      "title": "UserPrivacySettings",
+      "description": "Owner-only schedule visibility and Connect notification preferences.",
+      "type": "object",
+      "properties": {
+        "visibilityCollege": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
+        "visibilityStudy": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
+        "visibilityWorkout": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
+        "visibilityPersonal": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
+        "visibilityMeals": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
+        "visibilityFree": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
+        "notifyFriendRequests": { "type": "boolean" },
+        "notifyFriendAccepted": { "type": "boolean" },
+        "notifySharedInvites": { "type": "boolean" },
+        "notifySharedChanges": { "type": "boolean" },
+        "notifyUpcomingShared": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["visibilityCollege", "visibilityStudy", "visibilityWorkout", "visibilityPersonal", "visibilityMeals", "visibilityFree", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Peer-to-peer friend request using deterministic ID fromUid_toUid.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "fromCode": { "type": "string" },
+        "toName": { "type": "string" },
+        "toCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "REJECTED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "fromName", "fromCode", "toName", "toCode", "status", "createdAt", "updatedAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Accepted bidirectional friendship using sorted ID uidA_uidB.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "memberNames": { "type": "object" },
+        "memberCodes": { "type": "object" },
+        "status": { "type": "string", "enum": ["ACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "memberNames", "memberCodes", "status", "createdAt", "updatedAt"]
+    },
+    "SharedScheduleDay": {
+      "title": "SharedScheduleDay",
+      "description": "Privacy-sanitized daily schedule projection visible only to owner and authorizedUids.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "authorizedUids": { "type": "array", "items": { "type": "string" } },
+        "blocks": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerName", "dateIso", "authorizedUids", "blocks", "updatedAt"]
+    },
+    "SharedActivity": {
+      "title": "SharedActivity",
+      "description": "Shared activity invitation requiring mutual approval before syncing to schedules.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "participantNames": { "type": "object" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "location": { "type": "string" },
+        "category": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "startMin": { "type": "number" },
+        "endMin": { "type": "number" },
+        "status": { "type": "string", "enum": ["PROPOSED", "ACCEPTED", "DECLINED", "CANCELLED", "CHANGE_REQUESTED"] },
+        "approvals": { "type": "object" },
+        "lastUpdatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorUid", "creatorName", "participantUids", "participantNames", "title", "category", "dateIso", "startMin", "endMin", "status", "approvals", "lastUpdatedByUid", "createdAt", "updatedAt"]
+    },
+    "ConnectNotification": {
+      "title": "ConnectNotification",
+      "description": "Targeted notification for friend requests and shared activity events.",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "refId": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "actorUid", "actorName", "type", "title", "body", "readFlag", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Discoverable non-PII user profiles."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivacySettings" },
+      "description": "Strictly owner-only privacy and notification preferences."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/ConnectNotification" },
+      "description": "User-scoped notifications for Connect events."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend request documents keyed by fromUid_toUid."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Accepted friendships keyed by sorted uidA_uidB."
+    },
+    "/sharedSchedules/{ownerId}/days/{dateIso}": {
+      "schema": { "$ref": "#/entities/SharedScheduleDay" },
+      "description": "Privacy-filtered daily routine projections for connected friends."
+    },
+    "/sharedActivities/{activityId}": {
+      "schema": { "$ref": "#/entities/SharedActivity" },
+      "description": "Shared activity proposals and mutually approved plans."
+    }
+  }
+}

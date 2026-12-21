@@ -1,0 +1,6 @@
+{
+  "name": "RAZABERRY",
+  "description": "Personalized dark-mode life OS for daily scheduling, AI timetable analysis, workouts, Harada habits, annual goals, friends, community, and cycle sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
