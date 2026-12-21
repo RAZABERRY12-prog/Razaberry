@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "RAZABERRY"
+rootProject.name = "CROPITALIZE"
 
 include(":app")

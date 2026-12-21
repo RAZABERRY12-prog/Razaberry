@@ -1,4 +1,6 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
+import java.util.Base64
 
 plugins {
   alias(libs.plugins.android.application)
@@ -98,23 +100,27 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
-  // implementation(libs.androidx.datastore.preferences)
+  implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation.compose)
-  implementation(libs.androidx.room.ktx)
-  implementation(libs.androidx.room.runtime)
-  // implementation(libs.coil.compose)
+  // implementation(libs.androidx.room.ktx)
+  // implementation(libs.androidx.room.runtime)
+  implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
+  // implementation(libs.firebase.ai)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)
+  implementation(libs.firebase.storage)
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
-  implementation(libs.firebase.appcheck.recaptcha)
-  implementation(libs.firebase.appcheck.debug)
+  // implementation(libs.firebase.appcheck.recaptcha)
+  // implementation(libs.firebase.appcheck.debug)
+  implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.exoplayer.hls)
+  implementation(libs.androidx.media3.ui)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)
@@ -135,6 +141,73 @@ dependencies {
   androidTestImplementation(libs.androidx.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
-  "ksp"(libs.androidx.room.compiler)
+  // "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+abstract class EnsureDebugKeystoreTask : org.gradle.api.DefaultTask() {
+  @get:org.gradle.api.tasks.Internal
+  abstract val keystoreFile: org.gradle.api.file.RegularFileProperty
+
+  @get:org.gradle.api.tasks.Internal
+  abstract val base64File: org.gradle.api.file.RegularFileProperty
+
+  @org.gradle.api.tasks.TaskAction
+  fun ensure() {
+    val target = keystoreFile.get().asFile
+    if (target.exists()) return
+    val source = base64File.get().asFile
+    if (source.exists()) {
+      val encoded = source.readText().replace(Regex("\\s+"), "")
+      target.writeBytes(Base64.getDecoder().decode(encoded))
+      return
+    }
+    val isWindows = System.getProperty("os.name").lowercase().contains("win")
+    val keytoolBinary = if (isWindows) "bin/keytool.exe" else "bin/keytool"
+    val javaHomeKeytool = File(System.getProperty("java.home"), keytoolBinary)
+    val keytoolCmd = if (javaHomeKeytool.exists()) javaHomeKeytool.absolutePath else "keytool"
+    val process =
+      ProcessBuilder(
+          keytoolCmd,
+          "-genkeypair",
+          "-keystore",
+          target.absolutePath,
+          "-storepass",
+          "android",
+          "-alias",
+          "androiddebugkey",
+          "-keypass",
+          "android",
+          "-keyalg",
+          "RSA",
+          "-keysize",
+          "2048",
+          "-validity",
+          "10000",
+          "-dname",
+          "CN=Android Debug,O=Android,C=US",
+        )
+        .redirectErrorStream(true)
+        .start()
+    val exitCode = process.waitFor()
+    if (exitCode != 0) {
+      val output = process.inputStream.bufferedReader().readText()
+      throw org.gradle.api.GradleException(
+          "Failed to generate debug.keystore (exit code $exitCode): $output"
+      )
+    }
+  }
+}
+
+val ensureDebugKeystore =
+  tasks.register<EnsureDebugKeystoreTask>("ensureDebugKeystore") {
+    keystoreFile.set(rootProject.layout.projectDirectory.file("debug.keystore"))
+    base64File.set(rootProject.layout.projectDirectory.file("debug.keystore.base64"))
+  }
+
+tasks.configureEach {
+  if (name == "validateSigningDebug" || name == "validateSigningDebugAndroidTest") {
+    dependsOn(ensureDebugKeystore)
+  }
+}
+

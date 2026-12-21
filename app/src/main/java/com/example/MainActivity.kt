@@ -2,439 +2,476 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.core.configureAppCheck
-import com.example.ui.RazaberryViewModel
-import com.example.ui.auth.AuthScreen
-import com.example.ui.auth.signOutUser
-import com.example.ui.components.OnboardingModal
-import com.example.ui.components.ShareScheduleDialog
-import com.example.ui.connect.ConnectViewModel
-import com.example.ui.her.HerViewModel
-import com.example.ui.screens.*
-import com.example.ui.theme.*
+import com.example.cropitalize.core.AppPreferences
+import com.example.cropitalize.core.PreferencesStore
+import com.example.cropitalize.data.model.UserRole
+import com.example.cropitalize.data.repository.CropitalizeRepository
+import com.example.cropitalize.ui.auth.*
+import com.example.cropitalize.ui.components.DemoModeBanner
+import com.example.cropitalize.ui.screens.*
+import com.example.cropitalize.ui.theme.CropitalizeTheme
+import com.example.cropitalize.ui.viewmodel.CropitalizeUiState
+import com.example.cropitalize.ui.viewmodel.CropitalizeViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-
-data class NavItem(
-    val route: String,
-    val label: String,
-    val icon: ImageVector
-)
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
-            val vm: RazaberryViewModel = viewModel()
-            val profile by vm.profile.collectAsState()
-            val auth = remember { FirebaseAuth.getInstance() }
-            var currentUser by remember { mutableStateOf<FirebaseUser?>(auth.currentUser) }
+            val context = LocalContext.current
+            val prefsStore = remember(context) { PreferencesStore(context) }
+            val prefs by prefsStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
+            val currentUser by remember { observeFirebaseAuthUser() }.collectAsStateWithLifecycle(initialValue = safeCurrentFirebaseUser())
 
-            DisposableEffect(auth) {
-                val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-                    currentUser = firebaseAuth.currentUser
-                }
-                auth.addAuthStateListener(listener)
-                onDispose { auth.removeAuthStateListener(listener) }
-            }
-
-            RazaberryTheme(
-                darkTheme = profile.darkMode,
-                accentPreset = AccentPreset.fromKey(profile.accentPreset),
-                glowIntensity = profile.accentGlowIntensity
-            ) {
-                val user = currentUser
-                if (user == null) {
-                    AuthScreen(onSignedIn = { signedInUser -> currentUser = signedInUser })
-                } else {
-                    key(user.uid) {
-                        val context = LocalContext.current
-                        val connectVm: ConnectViewModel = viewModel(
-                            key = "connect_${user.uid}",
-                            factory = ConnectViewModel.factory(context, user.uid)
-                        )
-                        val herVm: HerViewModel = viewModel(
-                            key = "her_${user.uid}",
-                            factory = HerViewModel.factory(context, user.uid)
-                        )
-                        RazaberryAppShell(
-                            vm = vm,
-                            connectVm = connectVm,
-                            herVm = herVm,
-                            userEmail = user.email ?: "",
-                            onSignedIn = { currentUser = it }
-                        )
-                    }
-                }
+            CropitalizeTheme(darkTheme = prefs.darkThemeEnabled) {
+                CropitalizeRootApp(
+                    prefsStore = prefsStore,
+                    prefs = prefs,
+                    firebaseUser = currentUser
+                )
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RazaberryAppShell(
-    vm: RazaberryViewModel,
-    connectVm: ConnectViewModel,
-    herVm: HerViewModel,
-    userEmail: String,
-    onSignedIn: (FirebaseUser) -> Unit
-) {
-    val navController = rememberNavController()
-    val backStack by navController.currentBackStackEntryAsState()
-    val currentRoute = backStack?.destination?.route ?: Routes.DASHBOARD
+private fun safeCurrentFirebaseUser(): FirebaseUser? =
+    runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
 
+private fun observeFirebaseAuthUser(): Flow<FirebaseUser?> = callbackFlow {
+    val auth = runCatching { FirebaseAuth.getInstance() }.getOrNull()
+    if (auth == null) {
+        trySend(null)
+        awaitClose {}
+        return@callbackFlow
+    }
+    val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+        trySend(firebaseAuth.currentUser)
+    }
+    auth.addAuthStateListener(listener)
+    trySend(auth.currentUser)
+    awaitClose { auth.removeAuthStateListener(listener) }
+}
+
+private enum class AuthStage { SPLASH, ONBOARDING, SIGN_IN, FORGOT_PASSWORD }
+
+@Composable
+private fun CropitalizeRootApp(
+    prefsStore: PreferencesStore,
+    prefs: AppPreferences,
+    firebaseUser: FirebaseUser?
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var authStage by remember { mutableStateOf(AuthStage.SPLASH) }
+    var showDemoPickerOnWorkspace by remember { mutableStateOf(false) }
 
-    val profile by vm.profile.collectAsState()
-    val dateIso by vm.selectedDateIso.collectAsState()
-    val todayBlocks by vm.selectedDayBlocks.collectAsState()
-    val allBlocks by vm.allRoutineBlocks.collectAsState()
-    val toastMsg by vm.toastMessage.collectAsState()
-    val showOnboarding by vm.showOnboardingModal.collectAsState()
-    val showShare by vm.showShareModal.collectAsState()
-
-    val unreadCount by connectVm.unreadNotificationCount.collectAsState()
-    val sharedActivities by connectVm.sharedActivities.collectAsState()
-
-    val snackbarHostState = remember { SnackbarHostState() }
-    var showMoreSheet by remember { mutableStateOf(false) }
-    val accent = LocalRazaberryAccent.current
-
-    // Restore persistent cloud workspace for this account upon sign-in
-    LaunchedEffect(Unit) {
-        connectVm.restoreWorkspace { snapshot ->
-            vm.applyCloudWorkspaceSnapshot(snapshot)
-        }
-    }
-
-    // Automatically push user's sanitized public profile & daily routine to Firestore when data updates
-    LaunchedEffect(
-        profile.name,
-        profile.collegeCourse,
-        profile.wakeUpTime,
-        profile.bedtime,
-        profile.workoutStartTime,
-        profile.accentPreset,
-        profile.totalXp,
-        profile.streakDays,
-        profile.inviteCode,
-        dateIso,
-        allBlocks.size
-    ) {
-        if (allBlocks.isNotEmpty()) {
-            connectVm.syncMyDataToCloud(profile, dateIso, allBlocks)
-        }
-    }
-
-    // Automatically sync mutually approved shared activities into Room routine blocks
-    LaunchedEffect(sharedActivities) {
-        vm.syncSharedActivitiesToRoutine(sharedActivities)
-    }
-
-    LaunchedEffect(toastMsg) {
-        toastMsg?.let {
-            snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short)
-            vm.consumeToast()
-        }
-    }
-
-    // Strict gender gate: redirect if gender changes away from Female while in RAZABERRY HER
-    LaunchedEffect(profile.gender, currentRoute) {
-        if (currentRoute == Routes.CYCLE && profile.gender != "Female") {
-            navController.navigate(Routes.DASHBOARD) {
-                popUpTo(Routes.DASHBOARD) { inclusive = true }
+    LaunchedEffect(prefs.onboardingCompleted, firebaseUser, prefs.demoModeEnabled) {
+        if (authStage != AuthStage.SPLASH) {
+            if (!prefs.onboardingCompleted && firebaseUser == null && !prefs.demoModeEnabled) {
+                authStage = AuthStage.ONBOARDING
             }
         }
     }
 
-    fun navigateTo(route: String) {
-        if (route == Routes.CYCLE && profile.gender != "Female") return
-        showMoreSheet = false
+    if (authStage == AuthStage.SPLASH) {
+        SplashScreen(
+            onFinished = {
+                authStage = if (prefs.onboardingCompleted || firebaseUser != null || prefs.demoModeEnabled) {
+                    AuthStage.SIGN_IN
+                } else {
+                    AuthStage.ONBOARDING
+                }
+            }
+        )
+        return
+    }
+
+    if (firebaseUser == null && !prefs.demoModeEnabled) {
+        when (authStage) {
+            AuthStage.ONBOARDING -> {
+                OnboardingScreen(
+                    onComplete = {
+                        scope.launch { prefsStore.setOnboardingCompleted(true) }
+                        authStage = AuthStage.SIGN_IN
+                    }
+                )
+            }
+            AuthStage.FORGOT_PASSWORD -> {
+                BackHandler { authStage = AuthStage.SIGN_IN }
+                ForgotPasswordHelpScreen(onBack = { authStage = AuthStage.SIGN_IN })
+            }
+            else -> {
+                AuthScreen(
+                    onSignedIn = { /* AuthStateListener drives transition */ },
+                    onEnterDemoMode = { role ->
+                        scope.launch {
+                            prefsStore.setOnboardingCompleted(true)
+                            prefsStore.setDemoMode(true, role)
+                        }
+                    },
+                    onOpenForgotPassword = { authStage = AuthStage.FORGOT_PASSWORD }
+                )
+            }
+        }
+        return
+    }
+
+    val vmKey = firebaseUser?.uid ?: "demo_session"
+    val viewModel: CropitalizeViewModel = viewModel(
+        key = vmKey,
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return CropitalizeViewModel(
+                    repository = CropitalizeRepository(context),
+                    prefsStore = prefsStore,
+                    authUid = firebaseUser?.uid,
+                    authEmail = firebaseUser?.email.orEmpty(),
+                    authDisplayName = firebaseUser?.displayName ?: "Member"
+                ) as T
+            }
+        }
+    )
+
+    LaunchedEffect(prefs.demoModeEnabled, prefs.demoRole) {
+        if (prefs.demoModeEnabled) {
+            viewModel.switchDemoRole(prefs.demoRole)
+        }
+    }
+
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    if (!state.isDemoMode && state.needsRoleRegistration) {
+        RoleRegistrationScreen(
+            initialName = firebaseUser?.displayName.orEmpty(),
+            email = firebaseUser?.email.orEmpty(),
+            busy = state.busy,
+            errorBanner = if (state.actionIsError) state.actionMessage else null,
+            onRegister = viewModel::registerAccount,
+            onSignOut = {
+                signOutUser(context, scope)
+            }
+        )
+        return
+    }
+
+    WorkspaceScaffold(
+        state = state,
+        darkThemeEnabled = prefs.darkThemeEnabled,
+        onToggleDarkTheme = viewModel::setDarkTheme,
+        onSwitchDemoRole = { showDemoPickerOnWorkspace = true },
+        onSelectDemoRole = { role ->
+            showDemoPickerOnWorkspace = false
+            viewModel.switchDemoRole(role)
+        },
+        showDemoRolePicker = showDemoPickerOnWorkspace,
+        onDismissDemoPicker = { showDemoPickerOnWorkspace = false },
+        onExitDemoMode = { viewModel.exitDemoMode() },
+        onSignOut = { signOutUser(context, scope) },
+        viewModel = viewModel
+    )
+}
+
+private data class WorkspaceTab(
+    val route: String,
+    val label: String,
+    val icon: ImageVector
+)
+
+private const val ROUTE_OVERVIEW = "overview"
+private const val ROUTE_PRIMARY = "primary"
+private const val ROUTE_SECONDARY = "secondary"
+private const val ROUTE_MONITORS = "monitors"
+private const val ROUTE_ACCOUNT = "account"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WorkspaceScaffold(
+    state: CropitalizeUiState,
+    darkThemeEnabled: Boolean,
+    onToggleDarkTheme: (Boolean) -> Unit,
+    onSwitchDemoRole: () -> Unit,
+    onSelectDemoRole: (UserRole) -> Unit,
+    showDemoRolePicker: Boolean,
+    onDismissDemoPicker: () -> Unit,
+    onExitDemoMode: () -> Unit,
+    onSignOut: () -> Unit,
+    viewModel: CropitalizeViewModel
+) {
+    val role = UserRole.fromWire(state.userAccount?.role)
+    val tabs = remember(role) {
+        when (role) {
+            UserRole.INVESTOR -> listOf(
+                WorkspaceTab(ROUTE_OVERVIEW, "Portfolio", Icons.Rounded.PieChart),
+                WorkspaceTab(ROUTE_PRIMARY, "Projects", Icons.Rounded.Eco),
+                WorkspaceTab(ROUTE_SECONDARY, "Market", Icons.Rounded.Storefront),
+                WorkspaceTab(ROUTE_MONITORS, "Farms", Icons.Rounded.Videocam),
+                WorkspaceTab(ROUTE_ACCOUNT, "Account", Icons.Rounded.Person)
+            )
+            UserRole.FARMER -> listOf(
+                WorkspaceTab(ROUTE_OVERVIEW, "Farm", Icons.Rounded.Agriculture),
+                WorkspaceTab(ROUTE_PRIMARY, "Land Docs", Icons.Rounded.Badge),
+                WorkspaceTab(ROUTE_SECONDARY, "Inputs", Icons.Rounded.Inventory2),
+                WorkspaceTab(ROUTE_MONITORS, "Monitor", Icons.Rounded.Videocam),
+                WorkspaceTab(ROUTE_ACCOUNT, "Account", Icons.Rounded.Person)
+            )
+            UserRole.STUDENT -> listOf(
+                WorkspaceTab(ROUTE_OVERVIEW, "Studies", Icons.Rounded.School),
+                WorkspaceTab(ROUTE_PRIMARY, "Research", Icons.Rounded.Biotech),
+                WorkspaceTab(ROUTE_SECONDARY, "Library", Icons.Rounded.MenuBook),
+                WorkspaceTab(ROUTE_MONITORS, "Monitor", Icons.Rounded.Videocam),
+                WorkspaceTab(ROUTE_ACCOUNT, "Account", Icons.Rounded.Person)
+            )
+            UserRole.ADMIN -> listOf(
+                WorkspaceTab(ROUTE_OVERVIEW, "Console", Icons.Rounded.AdminPanelSettings),
+                WorkspaceTab(ROUTE_PRIMARY, "Approvals", Icons.Rounded.FactCheck),
+                WorkspaceTab(ROUTE_SECONDARY, "Operations", Icons.Rounded.Tune),
+                WorkspaceTab(ROUTE_MONITORS, "Cameras", Icons.Rounded.Videocam),
+                WorkspaceTab(ROUTE_ACCOUNT, "Account", Icons.Rounded.Person)
+            )
+        }
+    }
+
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: ROUTE_OVERVIEW
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.actionMessage) {
+        state.actionMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearActionMessage()
+        }
+    }
+
+    val navigateTab: (String) -> Unit = { route ->
         navController.navigate(route) {
-            popUpTo(Routes.DASHBOARD) { saveState = true }
+            popUpTo(ROUTE_OVERVIEW) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
     }
 
-    val bottomItems = listOf(
-        NavItem(Routes.DASHBOARD, "Home", Icons.Rounded.Dashboard),
-        NavItem(Routes.ROUTINE, "Routine", Icons.Rounded.Schedule),
-        NavItem(Routes.STUDY, "Study", Icons.Rounded.MenuBook),
-        NavItem(Routes.WORKOUT, "Workout", Icons.Rounded.FitnessCenter),
-        NavItem(Routes.FRIENDS, "Connect", Icons.Rounded.People)
-    )
-
-    // Strict gender-gated extra menu items (RAZABERRY HER completely excluded unless Female)
-    val allMenuItems = remember(profile.gender) {
-        buildList {
-            add(NavItem(Routes.DASHBOARD, "Dashboard", Icons.Rounded.Dashboard))
-            add(NavItem(Routes.ROUTINE, "Daily Routine", Icons.Rounded.Schedule))
-            add(NavItem(Routes.TIMELINE, "Timeline", Icons.Rounded.ViewTimeline))
-            add(NavItem(Routes.STUDY, "Study & Upload", Icons.Rounded.MenuBook))
-            add(NavItem(Routes.WORKOUT, "Workout Centre", Icons.Rounded.FitnessCenter))
-            add(NavItem(Routes.HABITS, "Habits (Harada)", Icons.Rounded.GridView))
-            add(NavItem(Routes.MY_YEAR, "My Year Goals", Icons.Rounded.Flag))
-            add(NavItem(Routes.JOURNAL, "Journal", Icons.Rounded.EditNote))
-            add(NavItem(Routes.FRIENDS, "Friends & Connect", Icons.Rounded.People))
-            add(NavItem(Routes.COMMUNITY, "Community & XP", Icons.Rounded.Leaderboard))
-            if (profile.gender == "Female") {
-                add(NavItem(Routes.CYCLE, "RAZABERRY HER", Icons.Rounded.Favorite))
-            }
-            add(NavItem(Routes.SETTINGS, "Settings", Icons.Rounded.Settings))
-        }
-    }
-
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isTablet = maxWidth >= 820.dp
+        val useRail = maxWidth >= 720.dp
 
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
-                    ),
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(accent.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.Bolt, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(18.dp))
-                            }
-                            Text("RAZABERRY", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Spa, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("CROPITALIZE • ${role.label}")
                         }
                     },
                     actions = {
-                        Surface(
-                            modifier = Modifier
-                                .heightIn(min = 36.dp)
-                                .clip(RoundedCornerShape(50))
-                                .clickable { navigateTo(Routes.COMMUNITY) }
-                                .testTag("header_xp_pill"),
-                            shape = RoundedCornerShape(50),
-                            color = accent.darkContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Rounded.LocalFireDepartment, contentDescription = "Streak", tint = accent.primary, modifier = Modifier.size(15.dp))
-                                Text("${profile.streakDays}d", style = MaterialTheme.typography.labelSmall, color = accent.soft)
-                                Text("·", style = MaterialTheme.typography.labelSmall, color = WarmTextMuted)
-                                Text("${profile.totalXp} XP", style = MaterialTheme.typography.labelSmall, color = accent.glowHighlight)
+                        if (state.notifications.isNotEmpty()) {
+                            IconButton(onClick = { navigateTab(ROUTE_ACCOUNT) }) {
+                                BadgedBox(badge = { Badge { Text("${state.notifications.size}") } }) {
+                                    Icon(Icons.Rounded.Notifications, contentDescription = "Notifications")
+                                }
                             }
-                        }
-                        Box {
-                            IconButton(onClick = { navigateTo(Routes.FRIENDS) }, modifier = Modifier.testTag("header_notifications_btn")) {
-                                Icon(Icons.Rounded.Notifications, contentDescription = "Connect notifications", tint = accent.soft)
-                            }
-                            if (unreadCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 8.dp, end = 8.dp)
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(accent.primary)
-                                )
-                            }
-                        }
-                        IconButton(onClick = { showMoreSheet = true }, modifier = Modifier.testTag("open_all_modules_btn")) {
-                            Icon(Icons.Rounded.Apps, contentDescription = "All modules", tint = accent.bright)
                         }
                     }
                 )
             },
             bottomBar = {
-                if (!isTablet) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 3.dp
-                    ) {
-                        bottomItems.forEach { item ->
-                            val selected = currentRoute == item.route
+                if (!useRail) {
+                    NavigationBar {
+                        tabs.forEach { tab ->
                             NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTo(item.route) },
-                                icon = { Icon(item.icon, contentDescription = item.label) },
-                                label = { Text(item.label, maxLines = 1) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = accent.primary,
-                                    selectedTextColor = accent.soft,
-                                    indicatorColor = accent.darkContainer,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                modifier = Modifier.testTag("nav_${item.route}")
+                                selected = currentRoute == tab.route,
+                                onClick = { navigateTab(tab.route) },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label, maxLines = 1) }
                             )
                         }
                     }
                 }
-            }
-        ) { innerPadding ->
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { padding ->
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .padding(padding)
             ) {
-                if (isTablet) {
-                    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                        allMenuItems.take(9).forEach { item ->
+                if (useRail) {
+                    NavigationRail {
+                        tabs.forEach { tab ->
                             NavigationRailItem(
-                                selected = currentRoute == item.route,
-                                onClick = { navigateTo(item.route) },
-                                icon = { Icon(item.icon, contentDescription = item.label) },
-                                label = { Text(item.label.split(" ").first()) }
+                                selected = currentRoute == tab.route,
+                                onClick = { navigateTab(tab.route) },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) }
                             )
                         }
                     }
                 }
 
-                NavHost(
-                    navController = navController,
-                    startDestination = Routes.DASHBOARD,
-                    modifier = Modifier.weight(1f)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .widthIn(max = 880.dp)
                 ) {
-                    composable(Routes.DASHBOARD) { DashboardScreen(vm, ::navigateTo) }
-                    composable(Routes.ROUTINE) { DailyRoutineScreen(vm, ::navigateTo) }
-                    composable(Routes.TIMELINE) { TimelineScreen(vm, ::navigateTo) }
-                    composable(Routes.STUDY) { StudyScreen(vm, ::navigateTo) }
-                    composable(Routes.WORKOUT) { WorkoutScreen(vm) }
-                    composable(Routes.HABITS) { HaradaHabitsScreen(vm) }
-                    composable(Routes.MY_YEAR) { MyYearScreen(vm, ::navigateTo) }
-                    composable(Routes.JOURNAL) { JournalScreen(vm) }
-                    composable(Routes.FRIENDS) { FriendsScreen(vm, connectVm, onSignedIn) }
-                    composable(Routes.COMMUNITY) { CommunityScreen(vm) }
-                    composable(Routes.CYCLE) {
-                        if (profile.gender == "Female") {
-                            CycleTrackerScreen(vm, herVm, onSignedIn, ::navigateTo)
-                        } else {
-                            DashboardScreen(vm, ::navigateTo)
+                    if (state.isDemoMode) {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                            DemoModeBanner(
+                                currentRoleLabel = role.label,
+                                onSwitchRole = onSwitchDemoRole,
+                                onSignInReal = onExitDemoMode
+                            )
                         }
                     }
-                    composable(Routes.SETTINGS) {
-                        SettingsScreen(
-                            vm = vm,
-                            onNavigate = ::navigateTo,
-                            userEmail = userEmail,
-                            onSignOut = { signOutUser(context, scope) }
-                        )
-                    }
-                }
-            }
-        }
-    }
 
-    if (showMoreSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showMoreSheet = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .navigationBarsPadding()
-                    .padding(bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("All LifeOS Modules", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
-                allMenuItems.chunked(2).forEach { pair ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { item ->
-                            val selected = currentRoute == item.route
-                            val isCycle = item.route == Routes.CYCLE
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 52.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { navigateTo(item.route) }
-                                    .testTag("sheet_nav_${item.route}"),
-                                shape = RoundedCornerShape(14.dp),
-                                color = when {
-                                    isCycle -> CycleRoseBg
-                                    selected -> accent.darkContainer
-                                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        item.icon,
-                                        contentDescription = item.label,
-                                        tint = if (isCycle) CycleRose else if (selected) accent.primary else accent.soft,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        item.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (isCycle) CycleRoseSoft else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
+                    NavHost(
+                        navController = navController,
+                        startDestination = ROUTE_OVERVIEW,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        composable(ROUTE_OVERVIEW) {
+                            when (role) {
+                                UserRole.INVESTOR -> InvestorOverviewScreen(
+                                    state = state,
+                                    onBrowseProjects = { navigateTab(ROUTE_PRIMARY) },
+                                    onOpenMonitoring = { navigateTab(ROUTE_MONITORS) },
+                                    onOpenMarketplace = { navigateTab(ROUTE_SECONDARY) }
+                                )
+                                UserRole.FARMER -> FarmerOverviewScreen(
+                                    state = state,
+                                    onOpenLandProfile = { navigateTab(ROUTE_PRIMARY) },
+                                    onOpenRequests = { navigateTab(ROUTE_SECONDARY) }
+                                )
+                                UserRole.STUDENT -> StudentOverviewScreen(
+                                    state = state,
+                                    onOpenResearch = { navigateTab(ROUTE_PRIMARY) },
+                                    onOpenLibrary = { navigateTab(ROUTE_SECONDARY) }
+                                )
+                                UserRole.ADMIN -> AdminOverviewScreen(
+                                    state = state,
+                                    onOpenApprovals = { navigateTab(ROUTE_PRIMARY) },
+                                    onOpenOperations = { navigateTab(ROUTE_SECONDARY) },
+                                    onPublishAnnouncement = viewModel::adminPublishAnnouncement
+                                )
                             }
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+
+                        composable(ROUTE_PRIMARY) {
+                            when (role) {
+                                UserRole.INVESTOR -> InvestorProjectsScreen(
+                                    state = state,
+                                    onInvest = viewModel::investInProject
+                                )
+                                UserRole.FARMER -> FarmerLandProfileScreen(
+                                    state = state,
+                                    onSaveProfile = viewModel::saveFarmerProfile
+                                )
+                                UserRole.STUDENT -> StudentResearchScreen(
+                                    state = state,
+                                    onSubmitResearch = viewModel::submitStudentResearch
+                                )
+                                UserRole.ADMIN -> AdminApprovalsScreen(
+                                    state = state,
+                                    onApproveFarmer = viewModel::adminApproveFarmer,
+                                    onApproveStudent = viewModel::adminApproveStudent,
+                                    onUpdateInvestment = viewModel::adminUpdateInvestment,
+                                    onUpdateResourceRequest = viewModel::adminUpdateResourceRequest
+                                )
+                            }
+                        }
+
+                        composable(ROUTE_SECONDARY) {
+                            when (role) {
+                                UserRole.INVESTOR -> InvestorMarketAndLedgerScreen(
+                                    state = state,
+                                    onPurchaseProduct = viewModel::orderOrganicProduct
+                                )
+                                UserRole.FARMER -> FarmerInputsAndPayScreen(
+                                    state = state,
+                                    onSubmitRequest = viewModel::submitResourceRequest
+                                )
+                                UserRole.STUDENT -> StudentLibraryScreen()
+                                UserRole.ADMIN -> AdminOperationsScreen(
+                                    state = state,
+                                    onCreateProject = viewModel::adminCreateProject,
+                                    onRecordHarvest = viewModel::adminRecordHarvest,
+                                    onConfigureStream = viewModel::adminConfigureStream,
+                                    onCreateProduct = viewModel::adminCreateProduct
+                                )
+                            }
+                        }
+
+                        composable(ROUTE_MONITORS) {
+                            FarmMonitoringScreen(records = state.monitoring)
+                        }
+
+                        composable(ROUTE_ACCOUNT) {
+                            AccountHubScreen(
+                                state = state,
+                                darkThemeEnabled = darkThemeEnabled,
+                                onToggleDarkTheme = onToggleDarkTheme,
+                                onSwitchDemoRole = onSelectDemoRole,
+                                onExitDemoMode = onExitDemoMode,
+                                onSignOut = onSignOut,
+                                onSendSupportMessage = viewModel::sendSupportMessage
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    if (showOnboarding) {
-        OnboardingModal(
-            profile = profile,
-            onDismiss = { vm.closeOnboarding() },
-            onSave = { updated, regenWorkout -> vm.saveProfile(updated, regenWorkout) }
-        )
-    }
-
-    if (showShare) {
-        ShareScheduleDialog(
-            profile = profile,
-            dateIso = dateIso,
-            blocks = todayBlocks,
-            onDismiss = { vm.closeShareModal() },
-            onCopied = { vm.showToast(it) }
+    if (showDemoRolePicker) {
+        AlertDialog(
+            onDismissRequest = onDismissDemoPicker,
+            title = { Text("Switch Demo Workspace Role") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    UserRole.entries.forEach { target ->
+                        OutlinedButton(
+                            onClick = { onSelectDemoRole(target) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) {
+                            Text(target.label)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissDemoPicker) { Text("Close") }
+            }
         )
     }
 }

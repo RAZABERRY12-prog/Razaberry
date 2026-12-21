@@ -18,13 +18,10 @@ workflows:
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
       - name: Prepare debug keystore
         script: |
-          if [ ! -f "$CM_BUILD_DIR/debug.keystore" ]; then
-            if [ -f "$CM_BUILD_DIR/debug.keystore.base64" ]; then
-              python3 -c "import base64, os, pathlib; root = pathlib.Path(os.environ['CM_BUILD_DIR']); (root / 'debug.keystore').write_bytes(base64.b64decode((root / 'debug.keystore.base64').read_bytes().strip()))"
-            else
-              echo "Missing $CM_BUILD_DIR/debug.keystore.base64" >&2
-              exit 1
-            fi
+          if [ ! -f "$CM_BUILD_DIR/debug.keystore" ] && [ -f "$CM_BUILD_DIR/debug.keystore.base64" ]; then
+            python3 -c "import base64, os, pathlib; root = pathlib.Path(os.environ['CM_BUILD_DIR']); (root / 'debug.keystore').write_bytes(base64.b64decode((root / 'debug.keystore.base64').read_bytes().strip()))"
+          else
+            echo "Gradle ensureDebugKeystore task will provision debug.keystore automatically if absent."
           fi
       - name: Build Android debug APK
         script: |

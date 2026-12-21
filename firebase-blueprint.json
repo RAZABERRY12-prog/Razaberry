@@ -1,160 +1,297 @@
 {
   "entities": {
-    "PublicProfile": {
-      "title": "PublicProfile",
-      "description": "Non-PII discovery profile for RAZABERRY CONNECT friend search and live overview. Never stores emails, notes, docs, or private goals.",
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Core CROPITALIZE account with verified role assignment.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
-        "username": { "type": "string" },
-        "usernameLower": { "type": "string" },
-        "razaberryId": { "type": "string" },
         "displayName": { "type": "string" },
-        "avatarInitial": { "type": "string" },
-        "course": { "type": "string" },
-        "streakDays": { "type": "number" },
-        "totalXp": { "type": "number" },
-        "currentActivity": { "type": "string" },
-        "upcomingActivity": { "type": "string" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["userId", "username", "usernameLower", "razaberryId", "displayName", "avatarInitial", "streakDays", "totalXp", "updatedAt"]
-    },
-    "UserPrivacySettings": {
-      "title": "UserPrivacySettings",
-      "description": "Owner-only schedule visibility and Connect notification preferences.",
-      "type": "object",
-      "properties": {
-        "visibilityCollege": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
-        "visibilityStudy": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
-        "visibilityWorkout": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
-        "visibilityPersonal": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
-        "visibilityMeals": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
-        "visibilityFree": { "type": "string", "enum": ["SHOW", "BUSY", "HIDE"] },
-        "notifyFriendRequests": { "type": "boolean" },
-        "notifyFriendAccepted": { "type": "boolean" },
-        "notifySharedInvites": { "type": "boolean" },
-        "notifySharedChanges": { "type": "boolean" },
-        "notifyUpcomingShared": { "type": "boolean" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["visibilityCollege", "visibilityStudy", "visibilityWorkout", "visibilityPersonal", "visibilityMeals", "visibilityFree", "updatedAt"]
-    },
-    "FriendRequest": {
-      "title": "FriendRequest",
-      "description": "Peer-to-peer friend request using deterministic ID fromUid_toUid.",
-      "type": "object",
-      "properties": {
-        "fromUid": { "type": "string" },
-        "toUid": { "type": "string" },
-        "fromName": { "type": "string" },
-        "fromCode": { "type": "string" },
-        "toName": { "type": "string" },
-        "toCode": { "type": "string" },
-        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "REJECTED", "CANCELLED"] },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["investor", "farmer", "student", "admin"] },
+        "accountStatus": { "type": "string", "enum": ["active", "pending_verification", "suspended"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["fromUid", "toUid", "fromName", "fromCode", "toName", "toCode", "status", "createdAt", "updatedAt"]
+      "required": ["userId", "displayName", "role", "accountStatus", "createdAt", "updatedAt"]
     },
-    "Friendship": {
-      "title": "Friendship",
-      "description": "Accepted bidirectional friendship using sorted ID uidA_uidB.",
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted administrator marker document.",
       "type": "object",
       "properties": {
-        "memberUids": { "type": "array", "items": { "type": "string" } },
-        "memberNames": { "type": "object" },
-        "memberCodes": { "type": "object" },
-        "status": { "type": "string", "enum": ["ACTIVE"] },
+        "userId": { "type": "string" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "grantedAt"]
+    },
+    "InvestorProfile": {
+      "title": "InvestorProfile",
+      "description": "Investor portfolio metadata and organic produce discount eligibility.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "portfolioTier": { "type": "string", "enum": ["standard", "partner", "institutional"] },
+        "totalInvested": { "type": "number" },
+        "realizedReturns": { "type": "number" },
+        "discountRatePercent": { "type": "number" },
+        "kycStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["memberUids", "memberNames", "memberCodes", "status", "createdAt", "updatedAt"]
+      "required": ["userId", "displayName", "portfolioTier", "totalInvested", "realizedReturns", "discountRatePercent", "kycStatus", "createdAt", "updatedAt"]
     },
-    "SharedScheduleDay": {
-      "title": "SharedScheduleDay",
-      "description": "Privacy-sanitized daily schedule projection visible only to owner and authorizedUids.",
+    "FarmerProfile": {
+      "title": "FarmerProfile",
+      "description": "Farmer profile covering Corporate Employee and Land Partner categories.",
       "type": "object",
       "properties": {
-        "ownerId": { "type": "string" },
-        "ownerName": { "type": "string" },
-        "dateIso": { "type": "string" },
-        "authorizedUids": { "type": "array", "items": { "type": "string" } },
-        "blocks": { "type": "array" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "farmerCategory": { "type": "string", "enum": ["corporate_employee", "land_partner"] },
+        "landLocation": { "type": "string" },
+        "acreageHectares": { "type": "number" },
+        "soilType": { "type": "string" },
+        "verificationDocUrl": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "monthlySalaryUsd": { "type": "number" },
+        "profitSharePercent": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["ownerId", "ownerName", "dateIso", "authorizedUids", "blocks", "updatedAt"]
+      "required": ["userId", "displayName", "farmerCategory", "landLocation", "acreageHectares", "verificationStatus", "createdAt", "updatedAt"]
     },
-    "SharedActivity": {
-      "title": "SharedActivity",
-      "description": "Shared activity invitation requiring mutual approval before syncing to schedules.",
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Agricultural student academic profile and research facility status.",
       "type": "object",
       "properties": {
-        "creatorUid": { "type": "string" },
-        "creatorName": { "type": "string" },
-        "participantUids": { "type": "array", "items": { "type": "string" } },
-        "participantNames": { "type": "object" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "university": { "type": "string" },
+        "program": { "type": "string" },
+        "yearOfStudy": { "type": "integer" },
+        "researchInterest": { "type": "string" },
+        "facilityAccessStatus": { "type": "string", "enum": ["not_requested", "pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "university", "program", "yearOfStudy", "facilityAccessStatus", "createdAt", "updatedAt"]
+    },
+    "AgriculturalProject": {
+      "title": "AgriculturalProject",
+      "description": "Cultivation project with funding targets, timelines, and non-guaranteed projections.",
+      "type": "object",
+      "properties": {
         "title": { "type": "string" },
+        "cropType": { "type": "string" },
+        "cultivationAreaHectares": { "type": "number" },
+        "farmingStage": { "type": "string", "enum": ["land_prep", "seeding", "vegetative", "flowering", "harvesting", "completed"] },
         "description": { "type": "string" },
-        "location": { "type": "string" },
-        "category": { "type": "string" },
-        "dateIso": { "type": "string" },
-        "startMin": { "type": "number" },
-        "endMin": { "type": "number" },
-        "status": { "type": "string", "enum": ["PROPOSED", "ACCEPTED", "DECLINED", "CANCELLED", "CHANGE_REQUESTED"] },
-        "approvals": { "type": "object" },
-        "lastUpdatedByUid": { "type": "string" },
+        "fundingGoal": { "type": "number" },
+        "fundingRaised": { "type": "number" },
+        "expectedTimelineMonths": { "type": "integer" },
+        "projectedYieldNote": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "active", "harvested", "closed"] },
+        "assignedFarmerUid": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["creatorUid", "creatorName", "participantUids", "participantNames", "title", "category", "dateIso", "startMin", "endMin", "status", "approvals", "lastUpdatedByUid", "createdAt", "updatedAt"]
+      "required": ["title", "cropType", "cultivationAreaHectares", "farmingStage", "description", "fundingGoal", "fundingRaised", "expectedTimelineMonths", "projectedYieldNote", "status", "createdAt", "updatedAt"]
     },
-    "ConnectNotification": {
-      "title": "ConnectNotification",
-      "description": "Targeted notification for friend requests and shared activity events.",
+    "InvestmentRecord": {
+      "title": "InvestmentRecord",
+      "description": "Investor contribution record awaiting verification or settled.",
+      "type": "object",
+      "properties": {
+        "investorUid": { "type": "string" },
+        "projectId": { "type": "string" },
+        "projectTitle": { "type": "string" },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_verification", "verified", "rejected"] },
+        "documentUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["investorUid", "projectId", "projectTitle", "amount", "status", "createdAt", "updatedAt"]
+    },
+    "FarmMonitoring": {
+      "title": "FarmMonitoring",
+      "description": "Crop growth updates, farm imagery, and modular camera stream descriptor.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "projectTitle": { "type": "string" },
+        "growthStage": { "type": "string" },
+        "moisturePercent": { "type": "number" },
+        "healthNote": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "streamUrl": { "type": "string" },
+        "streamProtocol": { "type": "string", "enum": ["NONE", "HLS", "WEBRTC"] },
+        "cameraStatus": { "type": "string", "enum": ["online", "offline", "unconfigured"] },
+        "publicPreview": { "type": "boolean" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "projectTitle", "growthStage", "moisturePercent", "healthNote", "streamProtocol", "cameraStatus", "publicPreview", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "HarvestLedger": {
+      "title": "HarvestLedger",
+      "description": "Admin-verified harvest financial ledger enforcing 70/25/5 profit distribution.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "projectTitle": { "type": "string" },
+        "harvestWeightKg": { "type": "number" },
+        "harvestRevenue": { "type": "number" },
+        "projectExpenses": { "type": "number" },
+        "contractualAdjustments": { "type": "number" },
+        "netDistributableProfit": { "type": "number" },
+        "investorPool70": { "type": "number" },
+        "corporationShare25": { "type": "number" },
+        "farmerIncentive5": { "type": "number" },
+        "verifiedByAdminUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "projectTitle", "harvestWeightKg", "harvestRevenue", "projectExpenses", "contractualAdjustments", "netDistributableProfit", "investorPool70", "corporationShare25", "farmerIncentive5", "verifiedByAdminUid", "createdAt", "updatedAt"]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Financial transaction ledger entry.",
+      "type": "object",
+      "properties": {
+        "userUid": { "type": "string" },
+        "projectId": { "type": "string" },
+        "type": { "type": "string", "enum": ["investment", "profit_payout", "salary_payout", "product_purchase"] },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_verification", "settled", "rejected"] },
+        "referenceNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userUid", "type", "amount", "status", "referenceNote", "createdAt", "updatedAt"]
+    },
+    "FarmerPayment": {
+      "title": "FarmerPayment",
+      "description": "Farmer salary or partnership profit payout record.",
       "type": "object",
       "properties": {
         "recipientUid": { "type": "string" },
-        "actorUid": { "type": "string" },
-        "actorName": { "type": "string" },
-        "type": { "type": "string" },
+        "projectId": { "type": "string" },
+        "category": { "type": "string", "enum": ["monthly_salary", "partnership_profit", "farmer_incentive"] },
+        "amount": { "type": "number" },
+        "periodLabel": { "type": "string" },
+        "status": { "type": "string", "enum": ["scheduled", "paid", "held"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "category", "amount", "periodLabel", "status", "createdAt", "updatedAt"]
+    },
+    "OrganicProduct": {
+      "title": "OrganicProduct",
+      "description": "Organic produce listing with investor discount support.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "unit": { "type": "string" },
+        "basePrice": { "type": "number" },
+        "investorDiscountPercent": { "type": "number" },
+        "stockQuantity": { "type": "integer" },
+        "imageUrl": { "type": "string" },
+        "description": { "type": "string" },
+        "available": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "unit", "basePrice", "investorDiscountPercent", "stockQuantity", "description", "available", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Platform announcement or user notification.",
+      "type": "object",
+      "properties": {
+        "targetUid": { "type": "string" },
         "title": { "type": "string" },
-        "body": { "type": "string" },
-        "refId": { "type": "string" },
-        "readFlag": { "type": "boolean" },
+        "message": { "type": "string" },
+        "category": { "type": "string", "enum": ["announcement", "finance", "approval", "research", "monitoring"] },
+        "createdByUid": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["recipientUid", "actorUid", "actorName", "type", "title", "body", "readFlag", "createdAt"]
+      "required": ["targetUid", "title", "message", "category", "createdByUid", "createdAt"]
+    },
+    "ResearchProject": {
+      "title": "ResearchProject",
+      "description": "Agricultural student research project and facility request.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string" },
+        "title": { "type": "string" },
+        "cropFocus": { "type": "string" },
+        "methodology": { "type": "string" },
+        "progressPercent": { "type": "integer" },
+        "documentationUrl": { "type": "string" },
+        "facilityRequested": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "supervisorNotes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentUid", "title", "cropFocus", "methodology", "progressPercent", "facilityRequested", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "FarmerResourceRequest": {
+      "title": "FarmerResourceRequest",
+      "description": "Farmer request for seeds, fertilizers, or equipment.",
+      "type": "object",
+      "properties": {
+        "farmerUid": { "type": "string" },
+        "projectId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["seeds", "fertilizer", "equipment", "irrigation"] },
+        "itemName": { "type": "string" },
+        "quantityLabel": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "dispatched", "delivered", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["farmerUid", "itemType", "itemName", "quantityLabel", "status", "createdAt", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Direct communication message between farmers/students/investors and administrators.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "subject": { "type": "string" },
+        "body": { "type": "string" },
+        "adminReply": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "answered", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderRole", "subject", "body", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
-    "/publicProfiles/{userId}": {
-      "schema": { "$ref": "#/entities/PublicProfile" },
-      "description": "Discoverable non-PII user profiles."
-    },
-    "/users/{userId}/private/{docId}": {
-      "schema": { "$ref": "#/entities/UserPrivacySettings" },
-      "description": "Strictly owner-only privacy and notification preferences."
-    },
-    "/users/{userId}/notifications/{notifId}": {
-      "schema": { "$ref": "#/entities/ConnectNotification" },
-      "description": "User-scoped notifications for Connect events."
-    },
-    "/friendRequests/{requestId}": {
-      "schema": { "$ref": "#/entities/FriendRequest" },
-      "description": "Friend request documents keyed by fromUid_toUid."
-    },
-    "/friendships/{friendshipId}": {
-      "schema": { "$ref": "#/entities/Friendship" },
-      "description": "Accepted friendships keyed by sorted uidA_uidB."
-    },
-    "/sharedSchedules/{ownerId}/days/{dateIso}": {
-      "schema": { "$ref": "#/entities/SharedScheduleDay" },
-      "description": "Privacy-filtered daily routine projections for connected friends."
-    },
-    "/sharedActivities/{activityId}": {
-      "schema": { "$ref": "#/entities/SharedActivity" },
-      "description": "Shared activity proposals and mutually approved plans."
-    }
+    "/users/{userId}": { "schema": "UserAccount", "description": "User role and account metadata." },
+    "/admins/{userId}": { "schema": "AdminMarker", "description": "Verified administrator UIDs." },
+    "/investors/{userId}": { "schema": "InvestorProfile", "description": "Investor portfolio profile." },
+    "/farmers/{userId}": { "schema": "FarmerProfile", "description": "Farmer profile and land verification." },
+    "/students/{userId}": { "schema": "StudentProfile", "description": "Agricultural student academic profile." },
+    "/projects/{projectId}": { "schema": "AgriculturalProject", "description": "Agricultural investment projects." },
+    "/investments/{investmentId}": { "schema": "InvestmentRecord", "description": "Investor project contributions." },
+    "/farm_monitoring/{monitorId}": { "schema": "FarmMonitoring", "description": "Crop growth updates and webcam streams." },
+    "/harvests/{harvestId}": { "schema": "HarvestLedger", "description": "Verified harvest revenue and 70/25/5 profit ledger." },
+    "/transactions/{transactionId}": { "schema": "TransactionRecord", "description": "Financial transaction history." },
+    "/payments/{paymentId}": { "schema": "FarmerPayment", "description": "Farmer salaries and profit share payments." },
+    "/products/{productId}": { "schema": "OrganicProduct", "description": "Discounted organic agricultural produce." },
+    "/notifications/{notificationId}": { "schema": "NotificationItem", "description": "Platform announcements and user alerts." },
+    "/research_projects/{researchId}": { "schema": "ResearchProject", "description": "Student research and facility requests." },
+    "/farmer_requests/{requestId}": { "schema": "FarmerResourceRequest", "description": "Farmer input and equipment requests." },
+    "/support_messages/{messageId}": { "schema": "SupportMessage", "description": "Administrator communication and support tickets." }
   }
 }
